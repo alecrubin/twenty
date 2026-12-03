@@ -8,10 +8,6 @@ import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decora
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
 
-export const APPLICATION_SCOPED_WORKSPACE_CACHE_KEYS = {
-  GraphQLTypeDefs: 'graphql:type-defs',
-} as const;
-
 type CachedGraphQLTypeDefs = {
   metadataCacheHash: string;
   typeDefs: string;
@@ -20,6 +16,7 @@ type CachedGraphQLTypeDefs = {
 export const WORKSPACE_CACHE_KEYS = {
   MetadataVersion: 'metadata:workspace-metadata-version',
   GraphQLOperations: 'graphql:operations',
+  GraphQLTypeDefs: 'graphql:type-defs',
   GraphQLFeatureFlag: 'graphql:feature-flag',
   FeatureFlagMap: 'feature-flag:feature-flag-map',
   FeatureFlagMapVersion: 'feature-flag:feature-flag-map-version',
@@ -97,7 +94,7 @@ export class WorkspaceCacheStorageService {
   ): string {
     const applicationSuffix = applicationId ? `:${applicationId}` : '';
 
-    return `${APPLICATION_SCOPED_WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}${applicationSuffix}`;
+    return `${WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}${applicationSuffix}`;
   }
 
   getFeatureFlagsMapVersionFromCache(
@@ -144,19 +141,10 @@ export class WorkspaceCacheStorageService {
     );
   }
 
-  async flushApplicationScopedWorkspaceCache(
-    workspaceId: string,
-  ): Promise<void> {
-    await Promise.all(
-      Object.values(APPLICATION_SCOPED_WORKSPACE_CACHE_KEYS).flatMap((key) => [
-        this.cacheStorageService.del(`${key}:${workspaceId}`),
-        this.cacheStorageService.flushByPattern(`${key}:${workspaceId}:*`),
-      ]),
-    );
-  }
-
   async flush(workspaceId: string): Promise<void> {
-    await this.flushApplicationScopedWorkspaceCache(workspaceId);
+    await this.cacheStorageService.flushByPattern(
+      `${WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}:*`,
+    );
 
     await Promise.all(
       Object.values(WORKSPACE_CACHE_KEYS).map(
