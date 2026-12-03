@@ -8,9 +8,15 @@ import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decora
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
 
-export const HASH_KEYED_WORKSPACE_CACHE_KEYS = {
+export const APPLICATION_SCOPED_WORKSPACE_CACHE_KEYS = {
   GraphQLTypeDefs: 'graphql:type-defs',
 } as const;
+
+type CachedGraphQLTypeDefs = {
+  metadataCacheHash: string;
+  typeDefs: string;
+};
+
 export const WORKSPACE_CACHE_KEYS = {
   MetadataVersion: 'metadata:workspace-metadata-version',
   GraphQLOperations: 'graphql:operations',
@@ -55,31 +61,43 @@ export class WorkspaceCacheStorageService {
     );
   }
 
+  // Keyed per workspace and application, with the hash stored alongside, so
+  // a schema change overwrites the previous SDL instead of adding a copy.
   setGraphQLTypeDefs(
     workspaceId: string,
     metadataCacheHash: string,
     typeDefs: string,
     applicationId?: string,
   ): Promise<void> {
-    const applicationSuffix = applicationId ? `:${applicationId}` : '';
-
-    return this.cacheStorageService.set<string>(
-      `${HASH_KEYED_WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}:${metadataCacheHash}${applicationSuffix}`,
-      typeDefs,
+    return this.cacheStorageService.set<CachedGraphQLTypeDefs>(
+      this.getGraphQLTypeDefsKey(workspaceId, applicationId),
+      { metadataCacheHash, typeDefs },
       TTL_ONE_WEEK,
     );
   }
 
-  getGraphQLTypeDefs(
+  async getGraphQLTypeDefs(
     workspaceId: string,
     metadataCacheHash: string,
     applicationId?: string,
   ): Promise<string | undefined> {
+    const cachedTypeDefs =
+      await this.cacheStorageService.get<CachedGraphQLTypeDefs>(
+        this.getGraphQLTypeDefsKey(workspaceId, applicationId),
+      );
+
+    return cachedTypeDefs?.metadataCacheHash === metadataCacheHash
+      ? cachedTypeDefs.typeDefs
+      : undefined;
+  }
+
+  private getGraphQLTypeDefsKey(
+    workspaceId: string,
+    applicationId?: string,
+  ): string {
     const applicationSuffix = applicationId ? `:${applicationId}` : '';
 
-    return this.cacheStorageService.get<string>(
-      `${HASH_KEYED_WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}:${metadataCacheHash}${applicationSuffix}`,
-    );
+    return `${APPLICATION_SCOPED_WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}${applicationSuffix}`;
   }
 
   getFeatureFlagsMapVersionFromCache(
@@ -126,16 +144,19 @@ export class WorkspaceCacheStorageService {
     );
   }
 
-  async flushHashKeyedWorkspaceCache(workspaceId: string): Promise<void> {
+  async flushApplicationScopedWorkspaceCache(
+    workspaceId: string,
+  ): Promise<void> {
     await Promise.all(
-      Object.values(HASH_KEYED_WORKSPACE_CACHE_KEYS).map((key) =>
+      Object.values(APPLICATION_SCOPED_WORKSPACE_CACHE_KEYS).flatMap((key) => [
+        this.cacheStorageService.del(`${key}:${workspaceId}`),
         this.cacheStorageService.flushByPattern(`${key}:${workspaceId}:*`),
-      ),
+      ]),
     );
   }
 
   async flush(workspaceId: string): Promise<void> {
-    await this.flushHashKeyedWorkspaceCache(workspaceId);
+    await this.flushApplicationScopedWorkspaceCache(workspaceId);
 
     await Promise.all(
       Object.values(WORKSPACE_CACHE_KEYS).map(
