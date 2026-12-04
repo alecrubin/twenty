@@ -42,49 +42,78 @@ describe('WorkspaceCacheStorageService', () => {
 
   describe('GraphQL type defs', () => {
     it('should keep a single entry per workspace when the metadata hash changes', async () => {
-      await service.setGraphQLTypeDefs(WORKSPACE_ID, 'hash-1', 'sdl-1');
-      await service.setGraphQLTypeDefs(WORKSPACE_ID, 'hash-2', 'sdl-2');
-      await service.setGraphQLTypeDefs(WORKSPACE_ID, 'hash-3', 'sdl-3');
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-1',
+        typeDefs: 'sdl-1',
+      });
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-2',
+        typeDefs: 'sdl-2',
+      });
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-3',
+        typeDefs: 'sdl-3',
+      });
 
       expect(store.size).toBe(1);
-      expect(await service.getGraphQLTypeDefs(WORKSPACE_ID, 'hash-3')).toBe(
-        'sdl-3',
-      );
+      expect(
+        await service.getGraphQLTypeDefs({
+          workspaceId: WORKSPACE_ID,
+          metadataCacheHash: 'hash-3',
+        }),
+      ).toBe('sdl-3');
     });
 
     it('should miss when the cached entry was built from another hash', async () => {
-      await service.setGraphQLTypeDefs(WORKSPACE_ID, 'hash-1', 'sdl-1');
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-1',
+        typeDefs: 'sdl-1',
+      });
 
       expect(
-        await service.getGraphQLTypeDefs(WORKSPACE_ID, 'hash-2'),
+        await service.getGraphQLTypeDefs({
+          workspaceId: WORKSPACE_ID,
+          metadataCacheHash: 'hash-2',
+        }),
       ).toBeUndefined();
     });
 
     it('should keep application-scoped entries separate from the workspace entry', async () => {
-      await service.setGraphQLTypeDefs(WORKSPACE_ID, 'hash-1', 'workspace-sdl');
-      await service.setGraphQLTypeDefs(
-        WORKSPACE_ID,
-        'hash-1',
-        'application-sdl',
-        APPLICATION_ID,
-      );
-      await service.setGraphQLTypeDefs(
-        WORKSPACE_ID,
-        'hash-2',
-        'application-sdl-2',
-        APPLICATION_ID,
-      );
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-1',
+        typeDefs: 'workspace-sdl',
+      });
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-1',
+        typeDefs: 'application-sdl',
+        applicationId: APPLICATION_ID,
+      });
+      await service.setGraphQLTypeDefs({
+        workspaceId: WORKSPACE_ID,
+        metadataCacheHash: 'hash-2',
+        typeDefs: 'application-sdl-2',
+        applicationId: APPLICATION_ID,
+      });
 
       expect(store.size).toBe(2);
-      expect(await service.getGraphQLTypeDefs(WORKSPACE_ID, 'hash-1')).toBe(
-        'workspace-sdl',
-      );
       expect(
-        await service.getGraphQLTypeDefs(
-          WORKSPACE_ID,
-          'hash-2',
-          APPLICATION_ID,
-        ),
+        await service.getGraphQLTypeDefs({
+          workspaceId: WORKSPACE_ID,
+          metadataCacheHash: 'hash-1',
+        }),
+      ).toBe('workspace-sdl');
+      expect(
+        await service.getGraphQLTypeDefs({
+          workspaceId: WORKSPACE_ID,
+          metadataCacheHash: 'hash-2',
+          applicationId: APPLICATION_ID,
+        }),
       ).toBe('application-sdl-2');
     });
   });

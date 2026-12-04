@@ -60,27 +60,39 @@ export class WorkspaceCacheStorageService {
 
   // Keyed per workspace and application, with the hash stored alongside, so
   // a schema change overwrites the previous SDL instead of adding a copy.
-  setGraphQLTypeDefs(
-    workspaceId: string,
-    metadataCacheHash: string,
-    typeDefs: string,
-    applicationId?: string,
-  ): Promise<void> {
+  // Pods briefly disagreeing on the hash (flat maps revalidate every 100ms,
+  // LOCAL_TTL_MS) can overwrite each other's entry. That costs at most a few
+  // SDL regenerations, unlike a full copy per hash for a week under noeviction.
+  setGraphQLTypeDefs({
+    workspaceId,
+    metadataCacheHash,
+    typeDefs,
+    applicationId,
+  }: {
+    workspaceId: string;
+    metadataCacheHash: string;
+    typeDefs: string;
+    applicationId?: string;
+  }): Promise<void> {
     return this.cacheStorageService.set<CachedGraphQLTypeDefs>(
-      this.getGraphQLTypeDefsKey(workspaceId, applicationId),
+      this.getGraphQLTypeDefsKey({ workspaceId, applicationId }),
       { metadataCacheHash, typeDefs },
       TTL_ONE_WEEK,
     );
   }
 
-  async getGraphQLTypeDefs(
-    workspaceId: string,
-    metadataCacheHash: string,
-    applicationId?: string,
-  ): Promise<string | undefined> {
+  async getGraphQLTypeDefs({
+    workspaceId,
+    metadataCacheHash,
+    applicationId,
+  }: {
+    workspaceId: string;
+    metadataCacheHash: string;
+    applicationId?: string;
+  }): Promise<string | undefined> {
     const cachedTypeDefs =
       await this.cacheStorageService.get<CachedGraphQLTypeDefs>(
-        this.getGraphQLTypeDefsKey(workspaceId, applicationId),
+        this.getGraphQLTypeDefsKey({ workspaceId, applicationId }),
       );
 
     return cachedTypeDefs?.metadataCacheHash === metadataCacheHash
@@ -88,10 +100,13 @@ export class WorkspaceCacheStorageService {
       : undefined;
   }
 
-  private getGraphQLTypeDefsKey(
-    workspaceId: string,
-    applicationId?: string,
-  ): string {
+  private getGraphQLTypeDefsKey({
+    workspaceId,
+    applicationId,
+  }: {
+    workspaceId: string;
+    applicationId?: string;
+  }): string {
     const applicationSuffix = applicationId ? `:${applicationId}` : '';
 
     return `${WORKSPACE_CACHE_KEYS.GraphQLTypeDefs}:${workspaceId}${applicationSuffix}`;
